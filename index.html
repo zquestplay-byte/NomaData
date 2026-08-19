@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>NomaData — Mapa Interactivo</title>
+<style>
+  :root {
+    --navy-deep: #0d1826;
+    --navy-panel: #14233a;
+    --navy-line: #24405c;
+    --gold: #c9a34e;
+    --gold-soft: rgba(201, 163, 78, 0.35);
+    --mint: #5fd6b0;
+    --ivory: #f2ece0;
+    --ink-muted: #93a4bd;
+    --card-shadow: 0 18px 40px rgba(0,0,0,0.45);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--navy-deep);
+    font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+    color: var(--ivory);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+  }
+
+  .stage { width: 100%; max-width: 980px; }
+
+  .eyebrow {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    font-size: 11px;
+    color: var(--gold);
+    margin: 0 0 6px 2px;
+  }
+
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 4px 2px; letter-spacing: 0.01em; }
+
+  .sub {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 13px;
+    color: var(--ink-muted);
+    margin: 0 0 20px 2px;
+  }
+
+  .map-wrap {
+    position: relative;
+    background: var(--navy-panel);
+    border: 1px solid var(--navy-line);
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: var(--card-shadow);
+  }
+
+  .map-svg { display: block; width: 100%; height: auto; }
+
+  .country {
+    fill: #1c2f49;
+    stroke: #2c4666;
+    stroke-width: 0.5;
+  }
+  .country.active {
+    fill: rgba(201, 163, 78, 0.14);
+    stroke: var(--gold);
+    stroke-width: 0.8;
+  }
+
+  .graticule-line { stroke: var(--navy-line); stroke-width: 0.4; opacity: 0.35; }
+  .route-line {
+    stroke: var(--gold);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+    fill: none;
+    opacity: 0.45;
+  }
+
+  .pin { cursor: pointer; }
+  .pin circle.halo { transition: r 0.2s ease, opacity 0.2s ease; }
+  .pin circle.core {
+    stroke: var(--navy-deep);
+    stroke-width: 1.2;
+    transition: r 0.2s ease, filter 0.2s ease;
+  }
+  .pin:hover circle.halo { r: 13; opacity: 0.9; }
+  .pin:hover circle.core { r: 5.5; filter: brightness(1.25); }
+
+  .pin-label {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 9.5px;
+    fill: var(--ivory);
+    opacity: 0.85;
+    pointer-events: none;
+    letter-spacing: 0.02em;
+  }
+
+  .card {
+    position: fixed;
+    z-index: 999;
+    width: 236px;
+    background: linear-gradient(180deg, #17273f, #101c30);
+    border: 1px solid var(--gold-soft);
+    border-radius: 6px;
+    box-shadow: var(--card-shadow);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    overflow: hidden;
+  }
+  .card.visible { opacity: 1; transform: translateY(0); }
+
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 10px 12px 8px;
+    border-bottom: 1px dashed rgba(242,236,224,0.25);
+  }
+  .card-country { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+  .card-city {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 10px;
+    color: var(--gold);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .card-body {
+    padding: 10px 12px 12px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .metric-row { display: flex; align-items: center; gap: 8px; }
+  .metric-icon { width: 16px; text-align: center; font-size: 12px; opacity: 0.9; }
+  .metric-label { flex: 1; font-size: 10.5px; color: var(--ink-muted); }
+  .metric-value { font-size: 11.5px; font-weight: 600; color: var(--ivory); }
+
+  .card-foot {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 9px;
+    color: var(--ink-muted);
+    text-align: center;
+    padding: 6px 0 9px;
+    letter-spacing: 0.04em;
+  }
+
+  .legend {
+    margin-top: 12px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); display: inline-block; }
+
+  .heat-legend {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    background: rgba(13, 24, 38, 0.82);
+    border: 1px solid var(--navy-line);
+    border-radius: 6px;
+    padding: 8px 10px 9px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    backdrop-filter: blur(2px);
+  }
+  .heat-legend-title { font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 5px; }
+  .heat-legend-bar { width: 130px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #4caf6d, #d9c34e, #d9743a, #c0392b); }
+  .heat-legend-labels { display: flex; justify-content: space-between; font-size: 9px; color: var(--ink-muted); margin-top: 4px; }
+
+  .status {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    text-align: center;
+    padding: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="eyebrow">NomaData · LATAM ⇄ Europa &amp; América</div>
+  <h1>¿Dónde rinde mejor la vida?</h1>
+  <p class="sub">Pasa el cursor sobre un punto para ver el resumen · datos de ejemplo, listos para reemplazar por Supabase</p>
+
+  <div class="map-wrap">
+    <svg class="map-svg" viewBox="0 0 1000 500" xmlns="http://www.w3.org/2000/svg">
+      <g id="graticule"></g>
+      <g id="countries"></g>
+      <g id="routes"></g>
+      <g id="pins"></g>
+    </svg>
+    <div class="heat-legend">
+      <div class="heat-legend-title">Costo de vida</div>
+      <div class="heat-legend-bar"></div>
+      <div class="heat-legend-labels"><span>Barato</span><span>Caro</span></div>
+    </div>
+  </div>
+
+  <div class="legend"><span class="dot"></span> Color del punto = costo de vida · click para el detalle completo</div>
+</div>
+
+<div class="card" id="tooltip">
+  <div class="card-head">
+    <span class="card-country" id="t-country"></span>
+    <span class="card-city" id="t-city"></span>
+  </div>
+  <div class="card-body">
+    <div class="metric-row"><span class="metric-icon">☀️</span><span class="metric-label">Clima</span><span class="metric-value" id="t-clima"></span></div>
+    <div class="metric-row"><span class="metric-icon">💰</span><span class="metric-label">Costo de vida</span><span class="metric-value" id="t-costo"></span></div>
+    <div class="metric-row"><span class="metric-icon">🍽️</span><span class="metric-label">Alimentación</span><span class="metric-value" id="t-alimentos"></span></div>
+    <div class="metric-row"><span class="metric-icon">🏠</span><span class="metric-label">Vivienda</span><span class="metric-value" id="t-vivienda"></span></div>
+    <div class="metric-row"><span class="metric-icon">🚌</span><span class="metric-label">Transporte</span><span class="metric-value" id="t-transporte"></span></div>
+  </div>
+  <div class="card-foot">Click para el detalle completo</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson-client/3.1.0/topojson-client.min.js"></script>
+<script>
+  const paises = [
+    { pais: "España", ciudad: "Madrid", lat: 40.4, lon: -3.7, nombreGeo: "Spain",
+      clima: "18°C prom.", costo_vida: 42, alimentos: 45, vivienda: 38, transporte: 40 },
+    { pais: "Italia", ciudad: "Roma", lat: 41.9, lon: 12.5, nombreGeo: "Italy",
+      clima: "17°C prom.", costo_vida: 52, alimentos: 50, vivienda: 46, transporte: 44 },
+    { pais: "Alemania", ciudad: "Berlín", lat: 52.5, lon: 13.4, nombreGeo: "Germany",
+      clima: "10°C prom.", costo_vida: 55, alimentos: 48, vivienda: 50, transporte: 55 },
+    { pais: "Portugal", ciudad: "Lisboa", lat: 38.7, lon: -9.1, nombreGeo: "Portugal",
+      clima: "18°C prom.", costo_vida: 38, alimentos: 40, vivienda: 34, transporte: 38 },
+    { pais: "Estados Unidos", ciudad: "Nueva York", lat: 40.7, lon: -74.0, nombreGeo: "United States of America",
+      clima: "13°C prom.", costo_vida: 100, alimentos: 100, vivienda: 100, transporte: 65 },
+    { pais: "Chile", ciudad: "Santiago", lat: -33.4, lon: -70.6, nombreGeo: "Chile",
+      clima: "15°C prom.", costo_vida: 35, alimentos: 38, vivienda: 30, transporte: 33 }
+  ];
+
+  const W = 1000, H = 500;
+  const toXY = (lat, lon) => ({ x: ((lon + 180) / 360) * W, y: ((90 - lat) / 180) * H });
+
+  // graticula de respaldo (se ve debajo del mapa real, apenas visible)
+  const graticule = document.getElementById("graticule");
+  for (let lon = -180; lon <= 180; lon += 40) {
+    const x = ((lon + 180) / 360) * W;
+    graticule.insertAdjacentHTML("beforeend", `<line class="graticule-line" x1="${x}" y1="0" x2="${x}" y2="${H}"/>`);
+  }
+  for (let lat = -80; lat <= 80; lat += 40) {
+    const y = ((90 - lat) / 180) * H;
+    graticule.insertAdjacentHTML("beforeend", `<line class="graticule-line" x1="0" y1="${y}" x2="${W}" y2="${y}"/>`);
+  }
+
+  // proyeccion custom: misma formula plate-carree que usan los pines, para que calcen perfecto
+  const projection = d3.geoTransform({
+    point: function(lon, lat) {
+      this.stream.point((lon + 180) / 360 * W, (90 - lat) / 180 * H);
+    }
+  });
+  const geoPathGen = d3.geoPath(projection);
+
+  const activeNames = new Set(paises.map(p => p.nombreGeo));
+
+  fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")
+    .then(r => r.json())
+    .then(world => {
+      const countries = topojson.feature(world, world.objects.countries);
+      const countriesG = document.getElementById("countries");
+      countries.features.forEach(f => {
+        const d = geoPathGen(f);
+        if (!d) return;
+        const name = f.properties.name;
+        const cls = activeNames.has(name) ? "country active" : "country";
+        countriesG.insertAdjacentHTML("beforeend", `<path class="${cls}" d="${d}"></path>`);
+      });
+    })
+    .catch(err => {
+      console.warn("No se pudo cargar el mapa mundial real, se mantiene la cuadricula de respaldo.", err);
+    });
+
+  // rutas punteadas desde Santiago hacia cada destino
+  const origen = toXY(-33.4, -70.6);
+  const routesG = document.getElementById("routes");
+  paises.forEach(p => {
+    const { x, y } = toXY(p.lat, p.lon);
+    const midX = (origen.x + x) / 2;
+    const midY = Math.min(origen.y, y) - 60;
+    routesG.insertAdjacentHTML("beforeend", `<path class="route-line" d="M ${origen.x} ${origen.y} Q ${midX} ${midY} ${x} ${y}"/>`);
+  });
+
+  // escala de calor (verde = barato -> rojo = caro), segun costo_vida
+  const costos = paises.map(p => p.costo_vida);
+  const minCosto = Math.min(...costos);
+  const maxCosto = Math.max(...costos);
+  const heatStops = [
+    { pct: 0,    rgb: [76, 175, 109] },
+    { pct: 0.5,  rgb: [217, 195, 78] },
+    { pct: 0.75, rgb: [217, 116, 58] },
+    { pct: 1,    rgb: [192, 57, 43] }
+  ];
+  function heatColor(valor) {
+    const t = maxCosto === minCosto ? 0.5 : (valor - minCosto) / (maxCosto - minCosto);
+    let a = heatStops[0], b = heatStops[heatStops.length - 1];
+    for (let i = 0; i < heatStops.length - 1; i++) {
+      if (t >= heatStops[i].pct && t <= heatStops[i + 1].pct) { a = heatStops[i]; b = heatStops[i + 1]; break; }
+    }
+    const span = (b.pct - a.pct) || 1;
+    const localT = (t - a.pct) / span;
+    const r = Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * localT);
+    const g = Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * localT);
+    const bl = Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * localT);
+    return `rgb(${r}, ${g}, ${bl})`;
+  }
+
+  const pinsG = document.getElementById("pins");
+  const tooltip = document.getElementById("tooltip");
+
+  paises.forEach((p) => {
+    const { x, y } = toXY(p.lat, p.lon);
+    const color = heatColor(p.costo_vida);
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", "pin");
+    g.innerHTML = `
+      <circle class="halo" cx="${x}" cy="${y}" r="10" opacity="0.55" fill="${color}"></circle>
+      <circle class="core" cx="${x}" cy="${y}" r="4" fill="${color}"></circle>
+      <text class="pin-label" x="${x + 10}" y="${y - 8}">${p.ciudad}</text>
+    `;
+    pinsG.appendChild(g);
+
+    g.addEventListener("mousemove", (evt) => showTooltip(p, evt));
+    g.addEventListener("mouseleave", hideTooltip);
+    g.addEventListener("click", () => console.log("Abrir detalle completo de:", p.pais));
+  });
+
+  function showTooltip(p, evt) {
+    document.getElementById("t-country").textContent = p.pais;
+    document.getElementById("t-city").textContent = p.ciudad;
+    document.getElementById("t-clima").textContent = p.clima;
+    document.getElementById("t-costo").textContent = p.costo_vida;
+    document.getElementById("t-alimentos").textContent = p.alimentos;
+    document.getElementById("t-vivienda").textContent = p.vivienda;
+    document.getElementById("t-transporte").textContent = p.transporte;
+
+    const offset = 16;
+    let left = evt.clientX + offset;
+    let top = evt.clientY + offset;
+    const cardW = 236, cardH = 210;
+    if (left + cardW > window.innerWidth) left = evt.clientX - cardW - offset;
+    if (top + cardH > window.innerHeight) top = evt.clientY - cardH - offset;
+
+    tooltip.style.left = left + "px";
+    tooltip.style.top = top + "px";
+    tooltip.classList.add("visible");
+  }
+
+  function hideTooltip() { tooltip.classList.remove("visible"); }
+</script>
+
+</body>
+</html>
