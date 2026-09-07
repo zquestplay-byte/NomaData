@@ -42,10 +42,11 @@ function heatColor(valor, min, max) {
   return `rgb(${r}, ${g}, ${bl})`;
 }
 
-// tiles oscuros (estilo carto dark-matter) para que combine con la paleta navy/gold
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+// tiles OpenStreetMap estandar (gratis, sin API key, nunca la va a pedir)
+// se aplica un filtro CSS para lograr el look oscuro navy que combina con la paleta
+const TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIB =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 export default function MapaMundi({ paises = PAISES_MOCK, onSelectPais }) {
   const [hover, setHover] = useState(null); // { pais, x, y } — vista previa rápida
@@ -58,6 +59,11 @@ export default function MapaMundi({ paises = PAISES_MOCK, onSelectPais }) {
 
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", background: "#0d1826" }}>
+      <style>{`
+        .noma-tiles-dark {
+          filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.6);
+        }
+      `}</style>
       <MapContainer
         center={[15, -20]}
         zoom={3}
@@ -66,7 +72,7 @@ export default function MapaMundi({ paises = PAISES_MOCK, onSelectPais }) {
         style={{ width: "100%", height: "100%" }}
         zoomControl={true}
       >
-        <TileLayer url={TILE_URL} attribution={TILE_ATTRIB} />
+        <TileLayer url={TILE_URL} attribution={TILE_ATTRIB} className="noma-tiles-dark" />
 
         {paises.map((p) => {
           const color = heatColor(p.costo_vida, min, max);
